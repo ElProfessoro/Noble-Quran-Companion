@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import { seedData } from './seed';
 import { surahsData } from './surahs';
+import { juzStarters, hizbStarters } from '../data/quranStructure';
 
 let db: SQLite.SQLiteDatabase | null = null;
 
@@ -65,6 +66,16 @@ export const initDatabase = async () => {
 
     CREATE INDEX IF NOT EXISTS idx_surah_verse ON verses (surah_id, verse_number);
     CREATE INDEX IF NOT EXISTS idx_reading_date ON reading_history (date);
+    
+    CREATE TABLE IF NOT EXISTS structure_markers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      surah_id INTEGER NOT NULL,
+      verse_number INTEGER NOT NULL,
+      marker_type TEXT NOT NULL, -- 'juz' or 'hizb'
+      marker_value INTEGER NOT NULL
+    );
+    
+    CREATE INDEX IF NOT EXISTS idx_structure_surah ON structure_markers (surah_id);
   `);
 
   // Migration: Add name_phonetic column if it doesn't exist
@@ -143,6 +154,41 @@ export const initDatabase = async () => {
     await seedDatabase(database);
   } else {
     console.log('Database already seeded.');
+  }
+
+  // Check structure markers
+  const markerCheck = await database.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM structure_markers');
+  if (markerCheck && markerCheck.count === 0) {
+    console.log('Seeding structure markers...');
+    await seedStructureMarkers(database);
+  }
+};
+
+const seedStructureMarkers = async (database: SQLite.SQLiteDatabase) => {
+  try {
+    await database.execAsync('BEGIN TRANSACTION');
+
+    // Seed Juz
+    for (const j of juzStarters) {
+      await database.runAsync(
+        'INSERT INTO structure_markers (surah_id, verse_number, marker_type, marker_value) VALUES (?, ?, ?, ?)',
+        [j.surah, j.verse, 'juz', j.id]
+      );
+    }
+
+    // Seed Hizb
+    for (const h of hizbStarters) {
+      await database.runAsync(
+        'INSERT INTO structure_markers (surah_id, verse_number, marker_type, marker_value) VALUES (?, ?, ?, ?)',
+        [h.surah, h.verse, 'hizb', h.id]
+      );
+    }
+
+    await database.execAsync('COMMIT');
+    console.log('Structure markers seeded.');
+  } catch (e) {
+    console.error('Error seeding markers', e);
+    await database.execAsync('ROLLBACK');
   }
 };
 
@@ -277,14 +323,19 @@ export const getFavoriteVerseIds = async (): Promise<number[]> => {
 
 // ========== READING HISTORY & STATISTICS ==========
 
-export const recordVerseRead = async (surahId: number, verseNumber: number) => {
+// Records several verses of one surah in a single INSERT (all verses visible on screen at once).
+export const recordVersesRead = async (surahId: number, verseNumbers: number[]) => {
+  if (verseNumbers.length === 0) return;
   const database = await getDB();
   const now = Date.now();
   const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
 
+  const placeholders = verseNumbers.map(() => '(?, ?, ?, ?)').join(', ');
+  const params = verseNumbers.flatMap(verseNumber => [surahId, verseNumber, now, today]);
+
   await database.runAsync(
-    'INSERT INTO reading_history (surah_id, verse_number, timestamp, date) VALUES (?, ?, ?, ?)',
-    [surahId, verseNumber, now, today]
+    `INSERT INTO reading_history (surah_id, verse_number, timestamp, date) VALUES ${placeholders}`,
+    params
   );
 };
 
@@ -372,5 +423,41 @@ export const getReadingHistory = async (limit: number = 10) => {
     ORDER BY rh.timestamp DESC
     LIMIT ?
   `, [limit]);
+  return result;
+};
+
+// ========== STRUCTURE MARKERS ==========
+
+export interface StructureMarker {
+  id: number;
+  surah_id: number;
+  verse_number: number;
+  marker_type: 'juz' | 'hizb';
+  marker_value: number;
+}
+
+export const getMarkersForSurah = async (surahId: number): Promise<StructureMarker[]> => {
+  const database = await getDB();
+  const result = await database.getAllAsync<StructureMarker>(
+    'SELECT * FROM structure_markers WHERE surah_id = ? ORDER BY verse_number ASC',
+    [surahId]
+  );
+  return result;
+};
+
+export const getVersesBySurah = async (surahId: number) => {
+  const database = await getDB();
+  const result = await database.getAllAsync<{
+    id: number;
+    surah_id: number;
+    verse_number: number;
+    arabic_text: string;
+    phonetic_text: string;
+    translation_text: string;
+    tafsir_text: string;
+  }>(
+    'SELECT * FROM verses WHERE surah_id = ? ORDER BY verse_number ASC',
+    [surahId]
+  );
   return result;
 };

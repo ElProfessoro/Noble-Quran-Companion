@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, RefreshControl, FlatList } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, RefreshControl, FlatList } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -97,9 +98,11 @@ const FavoritesScreen = () => {
         </TouchableOpacity>
     );
 
+    const insets = useSafeAreaInsets();
+
     if (favorites.length === 0) {
         return (
-            <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+            <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top }]}>
                 <View style={styles.header}>
                     <Text style={[styles.headerTitle, { color: theme.text }]}>Favoris</Text>
                 </View>
@@ -110,12 +113,12 @@ const FavoritesScreen = () => {
                         Appuyez sur le cœur sur un verset pour l'ajouter à vos favoris
                     </Text>
                 </View>
-            </SafeAreaView>
+            </View>
         );
     }
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+        <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top }]}>
             <View style={styles.header}>
                 <Text style={[styles.headerTitle, { color: theme.text }]}>Favoris</Text>
                 <Text style={[styles.headerCount, { color: theme.secondary }]}>
@@ -131,7 +134,7 @@ const FavoritesScreen = () => {
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }
             />
-        </SafeAreaView>
+        </View>
     );
 };
 

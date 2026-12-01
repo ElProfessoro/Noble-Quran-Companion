@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Kalimat",
+    "name": "Qalam",
     "slug": "Noble-Quran-CompanionV2",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.msdn.noblequrancompanionv2",
-      "buildNumber": "5",
+      "buildNumber": "13",
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
@@ -30,7 +30,7 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.msdn.noblequrancompanionv2",
-      "versionCode": 3,
+      "versionCode": 12,
       "permissions": [
         "INTERNET",
         "WAKE_LOCK",

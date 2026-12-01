@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, SafeAreaView, StatusBar, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, SafeAreaView, StatusBar, ActivityIndicator, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { RootStackParamList } from '../types/navigation';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getDB, initDatabase } from '../db/database';
 import { themes } from '../constants/theme';
 import { useSettingsStore } from '../store/settingsStore';
@@ -21,6 +22,8 @@ const SurahListScreen = () => {
     const [loading, setLoading] = useState(true);
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const { theme: themeMode, lastRead } = useSettingsStore();
+    // Must stay above the `if (loading)` early return: hooks have to run in the same order on every render
+    const insets = useSafeAreaInsets();
 
     const theme = themes[themeMode];
 
@@ -71,45 +74,47 @@ const SurahListScreen = () => {
     }
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-            <StatusBar barStyle={themeMode === 'oled' || themeMode === 'light' ? 'light-content' : 'dark-content'} />
-            <View style={styles.header}>
-                <Text style={[styles.headerTitle, { color: theme.text }]}>Le Saint Coran</Text>
+        <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top }]}>
+            <View style={{ flex: 1 }}>
+                <StatusBar barStyle={themeMode === 'oled' || themeMode === 'light' ? 'dark-content' : 'light-content'} backgroundColor="transparent" translucent />
+                <View style={styles.header}>
+                    <Text style={[styles.headerTitle, { color: theme.text }]}>Le Saint Coran</Text>
+                </View>
+                {lastRead && (
+                    <TouchableOpacity
+                        style={[styles.resumeCard, { backgroundColor: theme.card, borderColor: theme.border }]}
+                        onPress={() => navigation.navigate('Reader', {
+                            surahId: lastRead.surahId,
+                            initialVerse: lastRead.verseNumber
+                        })}
+                    >
+                        <View style={styles.resumeIconContainer}>
+                            <Ionicons name="book" size={24} color={theme.primary} />
+                        </View>
+                        <View style={styles.resumeContent}>
+                            <Text style={[styles.resumeLabel, { color: theme.secondary }]}>Reprendre la lecture</Text>
+                            <Text style={[styles.resumeTitle, { color: theme.text }]}>
+                                {surahs.find(s => s.id === lastRead.surahId)?.name_phonetic || `Sourate ${lastRead.surahId}`}
+                                {surahs.find(s => s.id === lastRead.surahId)?.name_fr ? ` (${surahs.find(s => s.id === lastRead.surahId)?.name_fr})` : ''}
+                                <Text style={{ color: theme.primary }}> • Verset {lastRead.verseNumber}</Text>
+                            </Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={24} color={theme.secondary} />
+                    </TouchableOpacity>
+                )}
+                <FlatList
+                    data={surahs}
+                    renderItem={renderItem}
+                    keyExtractor={(item) => item.id.toString()}
+                    contentContainerStyle={{ paddingBottom: 100 }}
+                    removeClippedSubviews={true}
+                    initialNumToRender={15}
+                    maxToRenderPerBatch={15}
+                    windowSize={5}
+                    showsVerticalScrollIndicator={false}
+                />
             </View>
-            {lastRead && (
-                <TouchableOpacity
-                    style={[styles.resumeCard, { backgroundColor: theme.card, borderColor: theme.border }]}
-                    onPress={() => navigation.navigate('Reader', {
-                        surahId: lastRead.surahId,
-                        initialVerse: lastRead.verseNumber
-                    })}
-                >
-                    <View style={styles.resumeIconContainer}>
-                        <Ionicons name="book" size={24} color="#FFFFFF" />
-                    </View>
-                    <View style={styles.resumeContent}>
-                        <Text style={[styles.resumeLabel, { color: theme.secondary }]}>Reprendre la lecture</Text>
-                        <Text style={[styles.resumeTitle, { color: theme.text }]}>
-                            {surahs.find(s => s.id === lastRead.surahId)?.name_phonetic || `Sourate ${lastRead.surahId}`}
-                            {surahs.find(s => s.id === lastRead.surahId)?.name_fr ? ` (${surahs.find(s => s.id === lastRead.surahId)?.name_fr})` : ''}
-                            <Text style={{ color: theme.primary }}> • Verset {lastRead.verseNumber}</Text>
-                        </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={24} color={theme.secondary} />
-                </TouchableOpacity>
-            )}
-            <FlatList
-                data={surahs}
-                renderItem={renderItem}
-                keyExtractor={(item) => item.id.toString()}
-                contentContainerStyle={{ paddingBottom: 20 }}
-                removeClippedSubviews={true}
-                initialNumToRender={15}
-                maxToRenderPerBatch={15}
-                windowSize={5}
-                showsVerticalScrollIndicator={false}
-            />
-        </SafeAreaView>
+        </View>
     );
 };
 

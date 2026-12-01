@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSettingsStore } from '../store/settingsStore';
@@ -81,8 +82,10 @@ const StatisticsScreen = () => {
         setRefreshing(false);
     };
 
+    const insets = useSafeAreaInsets();
+
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+        <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top }]}>
             <ScrollView
                 contentContainerStyle={styles.scrollContent}
                 refreshControl={
@@ -179,7 +182,7 @@ const StatisticsScreen = () => {
                     </>
                 )}
             </ScrollView>
-        </SafeAreaView>
+        </View>
     );
 };
 

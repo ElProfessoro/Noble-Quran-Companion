@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, AppState, AppStateStatus } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, AppState, AppStateStatus, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import SurahListScreen from './src/screens/SurahListScreen';
@@ -38,6 +38,7 @@ const Tab = createBottomTabNavigator<TabParamList>();
 const TabNavigator = () => {
   const { theme: themeMode } = useSettingsStore();
   const theme = themes[themeMode];
+  const insets = useSafeAreaInsets();
 
   return (
     <Tab.Navigator
@@ -46,15 +47,16 @@ const TabNavigator = () => {
         tabBarStyle: {
           backgroundColor: theme.background,
           borderTopColor: theme.border,
-          paddingBottom: 5,
-          paddingTop: 5,
-          height: 60,
+          paddingBottom: insets.bottom > 0 ? insets.bottom : 20, // Add padding for gesture bar or buttons
+          paddingTop: 10,
+          height: 70 + (insets.bottom > 0 ? insets.bottom : 0), // Dynamic height
         },
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.secondary,
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600',
+          marginBottom: insets.bottom > 0 ? 0 : 5 // Adjust label position if no inset
         },
       }}
     >

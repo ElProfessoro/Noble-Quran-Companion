@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, Switch, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Switch, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettingsStore, ThemeMode } from '../store/settingsStore';
 import { themes } from '../constants/theme';
-import { resetDatabase, getVerseCount } from '../db/database';
+
 
 const SettingsScreen = () => {
     const {
@@ -12,16 +13,14 @@ const SettingsScreen = () => {
         theme: themeMode, setTheme
     } = useSettingsStore();
 
-    const [dbInfo, setDbInfo] = React.useState<string>("Chargement...");
 
-    React.useEffect(() => {
-        getVerseCount().then(c => setDbInfo(`Versets: ${c}`));
-    }, []);
 
     const theme = themes[themeMode];
 
+    const insets = useSafeAreaInsets();
+
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+        <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top }]}>
             <ScrollView contentContainerStyle={styles.content}>
                 <Text style={[styles.headerTitle, { color: theme.text }]}>Paramètres</Text>
 
@@ -77,29 +76,10 @@ const SettingsScreen = () => {
                     </View>
                 </View>
 
-                {/* Section: Debug */}
-                <View style={styles.section}>
-                    <Text style={[styles.sectionTitle, { color: 'red' }]}>Zone de Danger</Text>
-                    <Text style={{ marginBottom: 10, color: theme.text }}>Database Info: {dbInfo}</Text>
-                    <TouchableOpacity
-                        style={[styles.row, { borderBottomColor: theme.border, justifyContent: 'center' }]}
-                        onPress={async () => {
-                            setDbInfo("Réinitialisation...");
-                            await resetDatabase();
-                            // Force delay to ensure transaction commits
-                            setTimeout(async () => {
-                                const newCount = await getVerseCount();
-                                setDbInfo(`Versets: ${newCount}`);
-                                alert(`Base de données réinitialisée. Versets: ${newCount}.`);
-                            }, 1000);
-                        }}
-                    >
-                        <Text style={{ color: 'red', fontWeight: 'bold' }}>Réinitialiser la Base de Données</Text>
-                    </TouchableOpacity>
-                </View>
+
 
             </ScrollView>
-        </SafeAreaView>
+        </View>
     );
 };
 

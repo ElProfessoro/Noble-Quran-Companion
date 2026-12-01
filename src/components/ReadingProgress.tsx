@@ -5,6 +5,8 @@ import { getJuz, getHizb } from '../constants/quranMetadata';
 interface ReadingProgressProps {
     surahId: number;
     currentVerse: number;
+    // Furthest verse visible on screen; drives the % so that reaching the end of the surah shows 100%
+    lastVisibleVerse?: number;
     totalVerses: number;
     theme: {
         primary: string;
@@ -18,10 +20,12 @@ interface ReadingProgressProps {
 const ReadingProgress: React.FC<ReadingProgressProps> = ({
     surahId,
     currentVerse,
+    lastVisibleVerse,
     totalVerses,
     theme
 }) => {
-    const progress = totalVerses > 0 ? (currentVerse / totalVerses) * 100 : 0;
+    const progressVerse = Math.max(currentVerse, lastVisibleVerse ?? 0);
+    const progress = totalVerses > 0 ? Math.min((progressVerse / totalVerses) * 100, 100) : 0;
     const juz = getJuz(surahId, currentVerse);
     const hizb = getHizb(surahId, currentVerse);
 

@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, ScrollView, SafeAreaView, StatusBar, Platform, Pressable, Animated, FlatList } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, ScrollView, SafeAreaView, StatusBar, Platform, Pressable, Animated, FlatList, ViewToken } from 'react-native';
 import { Verse } from '../types';
-import { initDatabase, getDB, recordVerseRead } from '../db/database';
+import { initDatabase, getDB, recordVersesRead, getVersesBySurah, getMarkersForSurah } from '../db/database';
+import { VerseMarker } from '../components/VerseMarker';
+import { useAudioStore } from '../store/audioStore';
 import VerseItem from '../components/VerseItem';
 import ReadingProgress from '../components/ReadingProgress';
 import { useSettingsStore } from '../store/settingsStore';
@@ -10,28 +12,52 @@ import { themes } from '../constants/theme';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import { RootStackParamList } from '../types/navigation';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type ReaderScreenRouteProp = RouteProp<RootStackParamList, 'Reader'>;
+
+// On resume, verses rendered below the saved verse so the screen is filled once we jump to it
+const RESUME_EXTRA_VERSES = 5;
 
 const ReaderScreen = () => {
     const route = useRoute<ReaderScreenRouteProp>();
     const { surahId, initialVerse } = route.params;
+    const insets = useSafeAreaInsets();
 
     const listRef = useRef<FlatList>(null);
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
     const [verses, setVerses] = useState<Verse[]>([]);
+    const [markers, setMarkers] = useState<Record<number, { type: 'juz' | 'hizb'; value: number }>>({});
     const [loading, setLoading] = useState(true);
     const [selectedTafsirVerse, setSelectedTafsirVerse] = useState<Verse | null>(null);
     const [surahName, setSurahName] = useState("");
-    const [currentVerse, setCurrentVerse] = useState(1);
+    // Index of the verse to resume at (0 = top of the surah, no jump needed)
+    const [resumeIndex, setResumeIndex] = useState(0);
+    // While resuming, the list stays hidden until it has jumped to the saved verse
+    const [isPositioned, setIsPositioned] = useState(!initialVerse || initialVerse <= 1);
+    const positionedRef = useRef(isPositioned);
+    const [currentVerse, setCurrentVerse] = useState(initialVerse ?? 1);
+    const [lastVisibleVerse, setLastVisibleVerse] = useState(initialVerse ?? 1);
     const [showControls, setShowControls] = useState(false);
     const isScrolling = useRef(false);
 
     const { theme: themeMode, toggleArabic, togglePhonetic, toggleTranslation, setTheme, setLastRead } = useSettingsStore();
     const theme = themes[themeMode];
 
+    const audioStore = useAudioStore();
+    const {
+        isPlaying,
+        currentVerseId: audioVerseId,
+        currentSurahId: audioSurahId,
+        playSurah,
+        pauseAudio,
+        resumeAudio,
+        seekToVerse
+    } = audioStore;
+
     useEffect(() => {
+        let isMounted = true;
         const loadData = async () => {
             try {
                 await initDatabase();
@@ -49,6 +75,14 @@ const ReaderScreen = () => {
                     'SELECT * FROM verses WHERE surah_id = ? ORDER BY verse_number ASC',
                     [surahId]
                 );
+                const target = initialVerse
+                    ? Math.min(Math.max(initialVerse - 1, 0), Math.max(result.length - 1, 0))
+                    : 0;
+                setResumeIndex(target);
+                if (target === 0) {
+                    positionedRef.current = true;
+                    setIsPositioned(true);
+                }
                 setVerses(result);
             } catch (e) {
                 console.error("Failed to load verses", e);
@@ -63,25 +97,101 @@ const ReaderScreen = () => {
         setSelectedTafsirVerse(verse);
     }, []);
 
-    const renderItem = useCallback(({ item }: { item: Verse }) => {
-        return <VerseItem verse={item} onPressTafsir={handlePressTafsir} />;
-    }, [handlePressTafsir]); // VerseItem is memoized, so this is stable if props are stable
-    const onViewableItemsChanged = useCallback(({ viewableItems }: { viewableItems: any[] }) => {
-        if (viewableItems.length > 0) {
-            const firstItem = viewableItems[0].item as Verse;
-            if (firstItem && firstItem.verse_number) {
-                setCurrentVerse(firstItem.verse_number);
-                setLastRead({
-                    surahId,
-                    verseNumber: firstItem.verse_number,
-                    timestamp: Date.now(),
-                    surahName
-                });
-                // Record for statistics
-                recordVerseRead(surahId, firstItem.verse_number);
-            }
+    // === Resume Reading Logic ===
+    // Every verse up to the saved one is rendered in the first pass (initialNumToRender) while the
+    // list is hidden. Once the saved verse is laid out, all heights above it are known, so
+    // scrollToIndex lands exactly on it; only then is the list shown. Nothing scrolls on screen,
+    // and scrolling back up never jumps because the verses above are already measured.
+    const jumpToResumeVerse = useCallback(() => {
+        if (positionedRef.current) return;
+        // Wait one frame so the list has registered the layout of every verse above the target
+        requestAnimationFrame(() => {
+            if (positionedRef.current) return;
+            positionedRef.current = true;
+            listRef.current?.scrollToIndex({ index: resumeIndex, animated: false });
+            requestAnimationFrame(() => setIsPositioned(true));
+        });
+    }, [resumeIndex]);
+
+    // Safety net: never leave the list hidden if the saved verse's layout event never arrives
+    useEffect(() => {
+        if (loading || isPositioned) return;
+        const timer = setTimeout(jumpToResumeVerse, 1500);
+        return () => clearTimeout(timer);
+    }, [loading, isPositioned, jumpToResumeVerse]);
+
+    const renderItem = useCallback(({ item, index }: { item: Verse; index: number }) => {
+        const marker = markers[item.verse_number];
+
+        return (
+            <View onLayout={resumeIndex > 0 && index === resumeIndex ? jumpToResumeVerse : undefined}>
+                {marker && <VerseMarker type={marker.type} value={marker.value} />}
+                <VerseItem
+                    verse={item}
+                    onPressTafsir={handlePressTafsir}
+                />
+            </View>
+        );
+    }, [markers, handlePressTafsir, resumeIndex, jumpToResumeVerse]);
+
+    // Verses already written to reading_history during this visit (avoids one INSERT per scroll event)
+    const recordedVerses = useRef(new Set<number>());
+
+    // Every verse visible on screen counts as read, not only the top one: otherwise the last
+    // verses of a surah never reach the top of the screen and are never recorded.
+    // `primary` = the normal viewability rule; it also drives position, progress and lastRead.
+    const handleViewable = (viewableItems: ViewToken[], primary: boolean) => {
+        // While resuming, the hidden list still reports the top verses before the jump: ignore them
+        if (!positionedRef.current) return;
+
+        const visible = viewableItems
+            .map(token => (token.item as Verse)?.verse_number)
+            .filter((n): n is number => typeof n === 'number');
+        if (visible.length === 0) return;
+
+        const firstVisible = Math.min(...visible);
+
+        if (primary) {
+            setCurrentVerse(firstVisible);
+            setLastVisibleVerse(Math.max(...visible));
         }
-    }, [surahId, surahName, setLastRead]);
+
+        if (primary) {
+            setLastRead({
+                surahId,
+                verseNumber: firstVisible,
+                timestamp: Date.now(),
+                surahName
+            });
+        }
+
+        const newVerses = visible.filter(n => !recordedVerses.current.has(n));
+        if (newVerses.length > 0) {
+            newVerses.forEach(n => recordedVerses.current.add(n));
+            recordVersesRead(surahId, newVerses).catch(e => console.error('Failed to record verses', e));
+        }
+    };
+
+    // FlatList forbids changing these callbacks after mount, so they stay stable
+    // and always call the latest handleViewable through a ref.
+    const handleViewableRef = useRef(handleViewable);
+    handleViewableRef.current = handleViewable;
+
+    const viewabilityConfigCallbackPairs = useRef([
+        {
+            // Normal verses: counted once half of the verse is on screen
+            viewabilityConfig: { itemVisiblePercentThreshold: 50 },
+            onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken[] }) =>
+                handleViewableRef.current(viewableItems, true),
+        },
+        {
+            // Very long verses (taller than two screens) can never be 50% visible:
+            // count them when they fill most of the screen
+            viewabilityConfig: { viewAreaCoveragePercentThreshold: 60 },
+            onViewableItemsChanged: ({ viewableItems }: { viewableItems: ViewToken[] }) =>
+                handleViewableRef.current(viewableItems, false),
+        },
+    ]).current;
 
     const toggleControls = useCallback(() => {
         // Only toggle if not scrolling
@@ -145,20 +255,29 @@ const ReaderScreen = () => {
                     keyExtractor={(item) => item.id.toString()}
                     contentContainerStyle={{ paddingBottom: 100 }}
                     showsVerticalScrollIndicator={false}
-                    initialNumToRender={10}
+                    style={isPositioned ? undefined : styles.hiddenList}
+                    // On resume, render every verse up to the saved one in the first pass (see jumpToResumeVerse)
+                    initialNumToRender={resumeIndex > 0 ? resumeIndex + 1 + RESUME_EXTRA_VERSES : 15}
                     maxToRenderPerBatch={10}
-                    windowSize={5} // Reduce memory usage
-                    removeClippedSubviews={true} // Essential for long lists (Android mainly, but helps iOS too)
-                    updateCellsBatchingPeriod={50} // 50ms batching
-                    initialScrollIndex={initialVerse ? initialVerse - 1 : undefined}
-                    onViewableItemsChanged={onViewableItemsChanged}
+                    windowSize={7}
+                    removeClippedSubviews={true}
+                    updateCellsBatchingPeriod={50}
+                    onScrollToIndexFailed={(info) => {
+                        // Should not happen (the target is measured before jumping): estimate, then retry
+                        listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+                        setTimeout(() => {
+                            try {
+                                listRef.current?.scrollToIndex({ index: info.index, animated: false });
+                            } catch (e) {
+                                console.warn('scrollToIndex retry failed', e);
+                            }
+                        }, 100);
+                    }}
+                    viewabilityConfigCallbackPairs={viewabilityConfigCallbackPairs}
                     onScrollBeginDrag={handleScrollBegin}
                     onScrollEndDrag={handleScrollEnd}
                     onMomentumScrollBegin={handleScrollBegin}
                     onMomentumScrollEnd={handleScrollEnd}
-                    viewabilityConfig={{
-                        itemVisiblePercentThreshold: 50 // Trigger when item is 50% visible
-                    }}
                     ListEmptyComponent={() => (
                         <View style={{ padding: 40, alignItems: 'center', justifyContent: 'center', flex: 1 }}>
                             <Text style={{ color: theme.text, textAlign: 'center', fontSize: 16 }}>
@@ -184,12 +303,23 @@ const ReaderScreen = () => {
                         </TouchableOpacity>
                     ) : null}
                 />
+                {!isPositioned && (
+                    <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
+                        <ActivityIndicator size="large" color={theme.primary} />
+                    </View>
+                )}
             </View>
 
             {/* Header Overlay - Back button + Surah Title */}
             {showControls && (
                 <Pressable
-                    style={[styles.headerOverlay, { backgroundColor: (themeMode === 'sepia' ? '#F0EAD6' : theme.background) + 'F0' }]}
+                    style={[
+                        styles.headerOverlay,
+                        {
+                            backgroundColor: (themeMode === 'sepia' ? '#F0EAD6' : theme.background) + 'F0',
+                            paddingTop: insets.top + 10 // Dynamic status bar padding
+                        }
+                    ]}
                     onPress={toggleControls}
                 >
                     <View style={styles.headerRow}>
@@ -204,10 +334,17 @@ const ReaderScreen = () => {
 
             {/* Progress Bar Overlay */}
             {showControls && verses.length > 0 && (
-                <Pressable style={styles.progressOverlay} onPress={toggleControls}>
+                <Pressable
+                    style={[
+                        styles.progressOverlay,
+                        { paddingBottom: insets.bottom > 20 ? insets.bottom : 20 }
+                    ]}
+                    onPress={toggleControls}
+                >
                     <ReadingProgress
                         surahId={surahId}
                         currentVerse={currentVerse}
+                        lastVisibleVerse={lastVisibleVerse}
                         totalVerses={verses.length}
                         theme={theme}
                     />
@@ -253,6 +390,10 @@ const styles = StyleSheet.create({
     center: {
         justifyContent: 'center',
         alignItems: 'center',
+    },
+    // Still laid out (so verse heights get measured) but invisible until the resume jump is done
+    hiddenList: {
+        opacity: 0,
     },
     controls: {
         padding: 16,

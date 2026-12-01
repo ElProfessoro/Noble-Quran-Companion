@@ -78,9 +78,7 @@ const VerseItem = ({ verse, onPressTafsir }: VerseItemProps) => {
                             color={isFav ? '#E74C3C' : theme.secondary}
                         />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.actionButton}>
-                        <Ionicons name="bookmark-outline" size={22} color={theme.secondary} />
-                    </TouchableOpacity>
+
                 </View>
             </View>
 
