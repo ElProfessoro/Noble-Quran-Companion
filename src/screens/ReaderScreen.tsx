@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, ScrollView, SafeAreaView, StatusBar, Platform, Pressable, Animated, FlatList, ViewToken } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Modal, TouchableOpacity, ScrollView, Platform, Pressable, Animated, FlatList, ViewToken } from 'react-native';
 import { Verse } from '../types';
 import { initDatabase, getDB, recordVersesRead, getVersesBySurah, getMarkersForSurah } from '../db/database';
 import { VerseMarker } from '../components/VerseMarker';
@@ -239,8 +239,9 @@ const ReaderScreen = () => {
     }
 
     return (
-        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-            <StatusBar barStyle={themeMode === 'oled' || themeMode === 'light' ? 'light-content' : 'dark-content'} />
+        // Top inset from safe-area-context: React Native's SafeAreaView is iOS-only, so on Android
+        // (edge-to-edge) the verses used to scroll under the status bar
+        <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top }]}>
 
             {/* Main content - always full screen */}
             <View
@@ -379,7 +380,7 @@ const ReaderScreen = () => {
             </Modal>
 
             {/* Audio Player Mini Bar could go here */}
-        </SafeAreaView>
+        </View>
     );
 };
 

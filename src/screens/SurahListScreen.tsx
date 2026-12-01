@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, SafeAreaView, StatusBar, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, FlatList, SafeAreaView, ActivityIndicator, Platform } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -76,7 +76,6 @@ const SurahListScreen = () => {
     return (
         <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top }]}>
             <View style={{ flex: 1 }}>
-                <StatusBar barStyle={themeMode === 'oled' || themeMode === 'light' ? 'dark-content' : 'light-content'} backgroundColor="transparent" translucent />
                 <View style={styles.header}>
                     <Text style={[styles.headerTitle, { color: theme.text }]}>Le Saint Coran</Text>
                 </View>

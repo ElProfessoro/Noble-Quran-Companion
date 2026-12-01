@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, AppState, AppStateStatus, Platform } from 'react-native';
+import { StyleSheet, View, Text, ActivityIndicator, AppState, AppStateStatus, Platform, StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -106,6 +106,12 @@ const AppContent = () => {
 
   return (
     <NavigationContainer>
+      {/* Single status bar for the whole app: light icons only on the black OLED theme */}
+      <StatusBar
+        barStyle={themeMode === 'oled' ? 'light-content' : 'dark-content'}
+        backgroundColor="transparent"
+        translucent
+      />
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
